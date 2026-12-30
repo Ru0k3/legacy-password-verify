@@ -1,0 +1,25 @@
+[package]
+name = "legacy-password-verify"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "BSD-3-Clause"
+description = "Verify-only legacy password-hash migration: a subset of passlib/Django/LDAP/phpass/unix-crypt formats, with rehash flagging. Not affiliated with the Python passlib project."
+readme = "README.md"
+keywords = ["password", "legacy", "migration", "django", "ldap"]
+repository = "https://github.com/Ru0k3/legacy-password-verify"
+homepage = "https://github.com/Ru0k3/legacy-password-verify"
+documentation = "https://docs.rs/legacy-password-verify"
+categories = ["authentication", "cryptography"]
+include = ["src/**", "tests/**", "README.md", "LICENSE", "NOTICE.md", "Cargo.toml"]
+
+# Audited RustCrypto primitives only; no hand-rolled hash/HMAC/PBKDF2.
+# Encoding (base64/hex/crypt-base64) and the legacy KDF constructions
+# (md5crypt, sha-crypt, phpass) are implemented here from their public specs.
+[dependencies]
+hmac = "0.12"
+md-5 = "0.10"
+pbkdf2 = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2.6"
