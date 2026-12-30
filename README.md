@@ -47,8 +47,9 @@ for them. That still lets routing work over a mixed database.
 
 Parsing is strict. PBKDF2 checksums must match the digest length.
 PBKDF2 salts must not be empty. Salted LDAP hashes must carry a salt.
-Crypt salts must use the crypt alphabet. Crypt salts must fit the
-format length. Nothing is silently truncated.
+Crypt salts must use the crypt alphabet and fit the format length.
+An empty md5crypt or sha-crypt salt is accepted, as glibc and
+passlib produce it. Nothing is silently truncated.
 
 Base64 must be canonical. Wrong padding is malformed. Non-zero unused
 trailing bits are malformed. Omitted padding is accepted. sha-crypt

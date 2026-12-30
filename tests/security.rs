@@ -376,3 +376,47 @@ fn fuzzish_mutations_of_real_hashes_never_verify() {
         }
     }
 }
+
+#[test]
+fn empty_salt_crypt_hashes_verify() {
+    // glibc crypt() output for PW with an empty salt; passlib also
+    // allows 0-length md5crypt / sha-crypt salts.
+    assert_eq!(verify(PW, "$1$$D2SqFonvg1QC5tMuY7V98/"), Ok(true));
+    assert_eq!(
+        verify(
+            PW,
+            "$6$rounds=1000$$hwDCYoQiWt8qJo1OCmNLK0nLOFORakvbVbLj8uKGlniGbOjGn/zossU1kyOkknh56Km5M39d2plcI.dTBn48u/"
+        ),
+        Ok(true)
+    );
+    assert_eq!(verify(b"wrong", "$1$$D2SqFonvg1QC5tMuY7V98/"), Ok(false));
+}
+
+#[test]
+fn scrypt_7_form_decodes_r_and_p_and_real_salt_lengths() {
+    // $7$ params: log2(N) 1 char, r and p 5 chars each, little-endian
+    // in the crypt alphabet ('F'=17, '6'=8, '/'=1, '.'=0), then the
+    // raw salt (22 chars as libxcrypt writes, 43 as libsodium does).
+    let checksum = "A".repeat(42) + ".";
+    for salt_len in [0usize, 22, 43, 64] {
+        let strong = format!("$7$F6..../....{}$", "a".repeat(salt_len)) + &checksum;
+        assert!(!needs_update(&strong), "strong $7$ flagged: {strong}");
+    }
+    // ln=16 with p=2 also meets the minimum.
+    let strong = format!("$7$E6....0....{}$", "a".repeat(22)) + &checksum;
+    assert!(!needs_update(&strong), "ln=16 p=2 flagged: {strong}");
+    for weak in [
+        // r=1: memory cost far below the OWASP minimum.
+        format!("$7$F/..../....{}$", "a".repeat(22)) + &checksum,
+        // r=0 / p=0 are not valid scrypt parameters.
+        format!("$7$F...........{}$", "a".repeat(22)) + &checksum,
+        // ln=14 (libxcrypt default) needs an update.
+        format!("$7$C6..../....{}$", "a".repeat(22)) + &checksum,
+        // Salt longer than the format allows.
+        format!("$7$F6..../....{}$", "a".repeat(65)) + &checksum,
+        // Non-canonical checksum: last char carries only 2 bits.
+        format!("$7$F6..../....{}$", "a".repeat(22)) + &"A".repeat(42) + "z",
+    ] {
+        assert!(needs_update(&weak), "weak/invalid $7$ accepted: {weak}");
+    }
+}

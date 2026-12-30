@@ -611,24 +611,46 @@ fn argon2_is_strong(h: &str) -> bool {
 
 /// Whether a scrypt hash parses, validates, and meets the OWASP
 /// minimums. Handles the PHC/passlib `$scrypt$ln=..,r=..,p=..$…` form
-/// and the libxcrypt `$7$…` form (first parameter character encodes
-/// log2(N) in the crypt alphabet).
+/// and the libxcrypt `$7$…` form (log2(N), r, and p encoded in the
+/// crypt alphabet, followed by the raw salt characters).
 fn scrypt_is_strong(h: &str) -> bool {
     if let Some(rest) = h.strip_prefix("$7$") {
-        // $7$<11-char params><salt>$<43-char checksum>
+        // $7$<11-char params><salt>$<43-char checksum>: log2(N) in one
+        // crypt-alphabet char, then r and p in five chars each
+        // (little-endian), then the salt as raw characters (libxcrypt
+        // writes 22, libsodium 43; 0-64 accepted).
         let Some((params_salt, checksum)) = rest.rsplit_once('$') else {
             return false;
         };
         if checksum.len() != 43 || !is_crypt_b64(checksum) {
             return false;
         }
-        if params_salt.len() < 12 || params_salt.len() > 27 || !is_crypt_b64(params_salt) {
+        // 32 checksum bytes in 43 chars: the last char carries only
+        // the top 2 bits, so a canonical spelling has index <= 3.
+        if checksum.bytes().last().and_then(itoa64_index) > Some(3) {
             return false;
         }
-        let Some(log_n) = params_salt.bytes().next().and_then(itoa64_index) else {
+        if params_salt.len() < 11 || params_salt.len() > 75 || !is_crypt_b64(params_salt) {
+            return false;
+        }
+        let decode5 = |s: &str| -> Option<u32> {
+            let mut value: u32 = 0;
+            for (i, c) in s.bytes().enumerate() {
+                value |= itoa64_index(c)? << (6 * i);
+            }
+            Some(value)
+        };
+        let (Some(log_n), Some(r), Some(p)) = (
+            params_salt.bytes().next().and_then(itoa64_index),
+            decode5(&params_salt[1..6]),
+            decode5(&params_salt[6..11]),
+        ) else {
             return false;
         };
-        return log_n >= 17;
+        if r == 0 || r > 1024 || p == 0 || p > 1024 {
+            return false;
+        }
+        return r >= 8 && (log_n >= 17 || (log_n >= 16 && p >= 2));
     }
     let fields: Vec<&str> = h.split('$').collect();
     let ["", "scrypt", params, salt, hash] = fields.as_slice() else {
@@ -944,18 +966,17 @@ fn phpass(password: &[u8], h: &str, policy: &Policy) -> Result<bool> {
 
 fn md5_crypt(password: &[u8], h: &str, magic: &str) -> Result<bool> {
     // $1$salt$22-char checksum; Cisco type 5 is this same format.
-    // Salt is 1-8 crypt-alphabet chars: longer salts are rejected
-    // rather than silently truncated, so each checksum has one
-    // accepted spelling.
+    // Salt is 0-8 crypt-alphabet chars (passlib/glibc allow an empty
+    // salt): longer salts are rejected rather than silently
+    // truncated, so each checksum has one accepted spelling.
     let rest = h
         .strip_prefix(magic)
         .ok_or(Error::Malformed("md5crypt prefix"))?;
     let (salt, checksum) = rest
         .split_once('$')
         .ok_or(Error::Malformed("md5crypt fields"))?;
-    if salt.is_empty()
-        || salt.len() > 8
-        || !is_crypt_b64(salt)
+    if salt.len() > 8
+        || (!salt.is_empty() && !is_crypt_b64(salt))
         || checksum.len() != 22
         || !is_crypt_b64(checksum)
     {
@@ -998,9 +1019,9 @@ fn sha_crypt(password: &[u8], h: &str, is256: bool, policy: &Policy) -> Result<b
         .split_once('$')
         .ok_or(Error::Malformed("sha-crypt fields"))?;
     let want = if is256 { 43 } else { 86 };
-    if salt.is_empty()
-        || salt.len() > 16
-        || !is_crypt_b64(salt)
+    // Salt is 0-16 crypt-alphabet chars; empty is a valid spelling.
+    if salt.len() > 16
+        || (!salt.is_empty() && !is_crypt_b64(salt))
         || checksum.len() != want
         || !is_crypt_b64(checksum)
     {

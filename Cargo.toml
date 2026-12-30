@@ -1,6 +1,6 @@
 [package]
 name = "legacy-password-verify"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.70"
 license = "BSD-3-Clause"
@@ -11,7 +11,7 @@ repository = "https://github.com/Ru0k3/legacy-password-verify"
 homepage = "https://github.com/Ru0k3/legacy-password-verify"
 documentation = "https://docs.rs/legacy-password-verify"
 categories = ["authentication", "cryptography"]
-include = ["src/**", "tests/**", "README.md", "LICENSE", "NOTICE.md", "Cargo.toml"]
+include = ["src/**", "tests/**", "README.md", "LICENSE", "NOTICE.md", "Cargo.toml", "CHANGELOG.md"]
 
 # Audited RustCrypto primitives only; no hand-rolled hash/HMAC/PBKDF2.
 # Encoding (base64/hex/crypt-base64) and the legacy KDF constructions
